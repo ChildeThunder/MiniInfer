@@ -1,0 +1,8 @@
+stage,stream,src,dst,bytes
+init,14,Pageable,Device,46739200
+N2_first,13,Pinned,Device,1204224
+N2_first,13,Device,Pinned,8000
+N16,13,Pinned,Device,9633792
+N16,13,Device,Pinned,64000
+N2_last,13,Pinned,Device,1204224
+N2_last,13,Device,Pinned,8000

@@ -1,0 +1,51 @@
+build/
+.venv/
+__pycache__/
+*.pyc
+.vscode/
+
+# Generated models
+models/*.onnx
+models/*.onnx.data
+models/*.engine
+models/*.plan
+models/*.pth
+
+# Generated test data
+data/*.bin
+data/*.npy
+
+# Profiling reports
+*.nsys-rep
+*.ncu-rep
+*.sqlite
+*.sqlite-*
+*.sha256
+*.bin
+*.npy
+*.onnx
+*.onnx.data
+*.engine
+*.plan
+*.pth
+
+# Local configuration and archives
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.zip
+*:Zone.Identifier
+
+# Keep only selected benchmark results
+/benchmarks/*/before/
+/benchmarks/**/*.log
+/benchmarks/**/layers.json
+!/benchmarks/day29_20261216/*/events_*.log
+!/benchmarks/day29_20261216/*/normal_*.log
+!/benchmarks/day29_20261216/numeric.log
+!/benchmarks/day29_20261216/performance.log
+!/benchmarks/day32_order3/compare.log
+!/benchmarks/day32_order3/trace.log
+!/benchmarks/day33/summary.log

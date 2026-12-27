@@ -1,0 +1,11 @@
+Unprofiled CUDA event intervals, medians of 120 round means in us
+M=1: direct=14.82730 staged=13.81920 staged_faster=77/120
+M=3: direct=18.61200 staged=18.45110 staged_faster=69/120
+M=16: direct=13.72105 staged=13.43875 staged_faster=78/120
+Separate Nsight Systems recording: individual GPU durations excluding warmup in us
+M=1 linear_strided count=8000 median=10.9540 p95=10.9860
+M=1 linear_bias count=8000 median=9.5090 p95=9.5410
+M=3 linear_strided count=8000 median=10.9540 p95=10.9870
+M=3 linear_bias count=8000 median=9.5090 p95=9.5730
+M=16 linear_strided count=8000 median=11.1790 p95=11.2430
+M=16 linear_bias count=8000 median=9.7330 p95=9.7660

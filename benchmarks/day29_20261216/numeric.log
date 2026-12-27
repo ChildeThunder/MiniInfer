@@ -1,0 +1,15 @@
+orig: A/B/A finite, A differs from B, A2 and retained A bitwise match A1
+orig A max_abs=4.69386578e-06 mean_abs=1.08226761e-06 outside_fp32=0/1000 top1=107 ref_top1=107 ref_top2=845 ref_gap=1.32509995 top5_overlap=5/5
+  max_error_at=139 actual=-0.13468124 reference=-0.134685934
+orig B max_abs=2.38418579e-06 mean_abs=5.21279871e-07 outside_fp32=0/1000 top1=107 ref_top1=107 ref_top2=611 ref_gap=0.576600075 top5_overlap=5/5
+  max_error_at=611 actual=5.37912607 reference=5.37912369
+fp32: A/B/A finite, A differs from B, A2 and retained A bitwise match A1
+fp32 A max_abs=3.7252903e-06 mean_abs=9.83979553e-07 outside_fp32=0/1000 top1=107 ref_top1=107 ref_top2=845 ref_gap=1.32509995 top5_overlap=5/5
+  max_error_at=377 actual=0.0716561228 reference=0.0716598481
+fp32 B max_abs=3.81469727e-06 mean_abs=6.57789409e-07 outside_fp32=0/1000 top1=107 ref_top1=107 ref_top2=611 ref_gap=0.576600075 top5_overlap=5/5
+  max_error_at=611 actual=5.3791275 reference=5.37912369
+mix: A/B/A finite, A differs from B, A2 and retained A bitwise match A1
+mix A max_abs=0.0149662495 mean_abs=0.00281053383 outside_fp32=970/1000 top1=107 ref_top1=107 ref_top2=845 ref_gap=1.32509995 top5_overlap=5/5
+  max_error_at=688 actual=1.375 reference=1.38996625
+mix B max_abs=0.0115013123 mean_abs=0.00229142017 outside_fp32=963/1000 top1=107 ref_top1=107 ref_top2=611 ref_gap=0.576600075 top5_overlap=5/5
+  max_error_at=611 actual=5.390625 reference=5.37912369

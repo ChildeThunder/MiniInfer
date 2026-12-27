@@ -1,0 +1,36 @@
+ready ms/pair N 1 round 1 old 3.04181
+ready ms/pair N 1 round 1 new 1.80439
+ready ms/pair N 16 round 1 old 9.01368
+ready ms/pair N 16 round 1 new 8.09341
+ready ms/pair N 16 round 2 new 8.12205
+ready ms/pair N 16 round 2 old 8.91965
+ready ms/pair N 1 round 2 new 1.91744
+ready ms/pair N 1 round 2 old 3.03401
+ready ms/pair N 1 round 3 new 2.07333
+ready ms/pair N 1 round 3 old 3.05871
+ready ms/pair N 16 round 3 new 7.91903
+ready ms/pair N 16 round 3 old 8.55162
+ready ms/pair N 16 round 4 old 8.45169
+ready ms/pair N 16 round 4 new 8.11938
+ready ms/pair N 1 round 4 old 3.13222
+ready ms/pair N 1 round 4 new 2.12319
+ready median ms/pair N 1 3.0503 -> 1.9954 -34.58% faster=4/4
+ready median ms/pair N 16 8.7356 -> 8.1064 -7.20% faster=4/4
+flow images/s N 1 round 1 old 713.763002378
+flow images/s N 1 round 1 new 724.174341182
+flow images/s N 16 round 1 old 4218.78124947
+flow images/s N 16 round 1 new 4151.3661434
+flow images/s N 16 round 2 new 4286.91673506
+flow images/s N 16 round 2 old 4191.34513834
+flow images/s N 1 round 2 new 726.788130963
+flow images/s N 1 round 2 old 654.157440502
+flow images/s N 1 round 3 new 688.316071298
+flow images/s N 1 round 3 old 759.429651838
+flow images/s N 16 round 3 new 4238.2538587
+flow images/s N 16 round 3 old 4234.13671171
+flow images/s N 16 round 4 old 4164.85228002
+flow images/s N 16 round 4 new 4162.48182776
+flow images/s N 1 round 4 old 697.480163283
+flow images/s N 1 round 4 new 881.081118196
+flow median images/s N 1 705.6216 -> 725.4812 +2.81% faster=3/4
+flow median images/s N 16 4205.0632 -> 4200.3678 -0.11% faster=2/4

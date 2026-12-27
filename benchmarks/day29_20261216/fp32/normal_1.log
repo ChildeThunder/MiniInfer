@@ -1,0 +1,2 @@
+mode=baseline warmup=100 iterations=1000 wall_s=1.007103589 requests_per_s=992.946516051
+host_ms mean=1.006798405 p50=0.850227000 p95=1.518645000 p99=1.735066000
