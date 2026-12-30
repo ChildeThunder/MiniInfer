@@ -13,7 +13,7 @@ void require(bool ok) {
 }
 
 int main() try {
-    // No GPU or dispatcher: hold both queue positions deterministically.
+    // 本测试没有 GPU 和调度线程取走请求，可以稳定地占满两个名额。
     detail::RequestQueue queue(AsyncOptions{});
     Tensor input{{1}, {10}};
     auto a = queue.push(input);

@@ -43,7 +43,7 @@ int main(int argc, char** argv) {
             auto y3 = backend.infer(a);
             write_tensor(std::string(argv[3]) + ".B.bin", y2);
             write_tensor(std::string(argv[3]) + ".A2.bin", y3);
-            // Also confirm previously returned A result wasn't mutated by later inference.
+            // 再次检查第一次返回的 A，确认后续推理没有覆盖调用方保留的结果。
             write_tensor(std::string(argv[3]) + ".A1_after.bin", y1);
             std::cout << "A/B/A executed on one backend\n";
         }

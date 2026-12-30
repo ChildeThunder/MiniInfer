@@ -54,19 +54,25 @@ if(MINI_INFER_WITH_TRT)
     )
 
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-        add_library(mini_infer_async src/async_backend.cpp)
+        add_library(mini_infer_async src/async_backend.cpp src/worker_group.cpp src/worker_events.cpp)
         target_include_directories(mini_infer_async SYSTEM PRIVATE "${TENSORRT_INCLUDE_DIR}")
         target_link_libraries(mini_infer_async PUBLIC mini_infer_trt Threads::Threads
             PRIVATE CUDA::cudart "${TENSORRT_LIBRARY}" ${CMAKE_DL_LIBS})
 
         add_executable(mini_infer_async_bench benchmarks/async_benchmark.cpp)
         target_link_libraries(mini_infer_async_bench PRIVATE mini_infer_async CUDA::cudart ${CMAKE_DL_LIBS})
+        add_executable(mini_infer_submission_bench benchmarks/submission_benchmark.cpp)
+        target_link_libraries(mini_infer_submission_bench PRIVATE mini_infer_async CUDA::cudart ${CMAKE_DL_LIBS})
         add_executable(test_async tests/test_async.cpp)
         target_link_libraries(test_async PRIVATE mini_infer_async)
         if(MINI_INFER_TEST_ENGINE)
             add_test(NAME async_inference COMMAND test_async "${MINI_INFER_TEST_ENGINE}"
                      "${CMAKE_CURRENT_SOURCE_DIR}/data/input.bin" "${CMAKE_CURRENT_SOURCE_DIR}/data/input_b.bin")
-            set_tests_properties(async_inference PROPERTIES TIMEOUT 60)
+            foreach(mode direct dispatched direct_plus dispatched_plus)
+                add_test(NAME async_${mode} COMMAND test_async "${MINI_INFER_TEST_ENGINE}"
+                         "${CMAKE_CURRENT_SOURCE_DIR}/data/input.bin" "${CMAKE_CURRENT_SOURCE_DIR}/data/input_b.bin" ${mode})
+            endforeach()
+            set_tests_properties(async_inference async_direct async_dispatched async_direct_plus async_dispatched_plus PROPERTIES TIMEOUT 60)
 
             # Only the test executable interposes CUDA calls for fault injection.
             if(NOT BUILD_SHARED_LIBS AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
@@ -77,6 +83,21 @@ if(MINI_INFER_WITH_TRT)
                 add_test(NAME async_notifications COMMAND test_async_notifications
                     "${MINI_INFER_TEST_ENGINE}" "${CMAKE_CURRENT_SOURCE_DIR}/data/input.bin")
                 set_tests_properties(async_notifications PROPERTIES TIMEOUT 30)
+
+                add_executable(test_worker_submission tests/test_worker_submission.cpp)
+                target_link_libraries(test_worker_submission PRIVATE mini_infer_async CUDA::cudart)
+                target_link_options(test_worker_submission PRIVATE -Wl,--wrap=cudaMemcpyAsync)
+                add_test(NAME worker_submission COMMAND test_worker_submission "${MINI_INFER_TEST_ENGINE}"
+                    "${CMAKE_CURRENT_SOURCE_DIR}/data/input.bin" "${CMAKE_CURRENT_SOURCE_DIR}/data/input_b.bin")
+                set_tests_properties(worker_submission PROPERTIES TIMEOUT 45)
+
+                add_executable(test_plus_progress tests/test_plus_progress.cpp)
+                target_link_libraries(test_plus_progress PRIVATE mini_infer_async CUDA::cudart)
+                target_link_options(test_plus_progress PRIVATE -Wl,--wrap=epoll_wait
+                    -Wl,--wrap=cudaLaunchHostFunc -Wl,--wrap=cudaStreamSynchronize)
+                add_test(NAME plus_progress COMMAND test_plus_progress "${MINI_INFER_TEST_ENGINE}"
+                    "${CMAKE_CURRENT_SOURCE_DIR}/data/input.bin" "${CMAKE_CURRENT_SOURCE_DIR}/data/input_b.bin")
+                set_tests_properties(plus_progress PROPERTIES TIMEOUT 35)
 
                 add_executable(test_order3 tests/test_order3.cpp)
                 target_link_libraries(test_order3 PRIVATE mini_infer_async CUDA::cudart)

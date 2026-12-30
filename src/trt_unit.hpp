@@ -6,7 +6,7 @@ namespace mini_infer::detail {
 
 struct TrtModel;
 
-// One owner thread per unit. Only the engine/runtime are shared between units.
+// 每个单元由一个线程独占操作。单元之间共享引擎和运行时，流、上下文和缓冲池各自独立。
 struct TrtUnit {
     CudaStream stream;
     std::shared_ptr<TrtModel> model;
@@ -23,10 +23,12 @@ struct TrtUnit {
     explicit TrtUnit(std::shared_ptr<TrtModel> shared);
     ~TrtUnit() noexcept;
 
+    // 提交一个请求的三个阶段。调用返回时，GPU 可能还没算完。
     void enqueue(const Tensor& input, InferenceEvents* events = nullptr);
-    // Both units must be idle. Each retains its own slot until finish().
+    // 两单元都空闲且两份输入都已就绪时，交错提交两个请求。各自一直占用自己的槽，直到收尾。
     static void enqueue_pair(TrtUnit& a, const Tensor& x, TrtUnit& b, const Tensor& y);
-    Tensor finish();
+    // 等待当前流完成，把主机输出复制成独立 Tensor，随后可以复用这个槽。
+    Tensor finish(InferenceEvents* events = nullptr);
     std::shared_ptr<BufferSlot> finish_slot();
 
 private:

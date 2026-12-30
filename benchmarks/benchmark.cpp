@@ -22,7 +22,9 @@ struct Options {
     std::size_t warmup = 100;
     std::size_t iterations = 1000;
     bool events = false;
+    bool stages = false;
     bool csv = false;
+    std::optional<std::string> reference;
     mini_infer::HostMemory memory = mini_infer::HostMemory::Pinned;
 };
 
@@ -32,6 +34,11 @@ Options parse_options(int argc, char** argv) {
         const std::string_view flag = argv[i];
         if (flag == "--events") {
             options.events = true;
+        } else if (flag == "--stages") {
+            options.events = options.stages = true;
+        } else if (flag == "--reference") {
+            if (++i == argc) throw std::invalid_argument("Missing file for --reference");
+            options.reference = argv[i];
         } else if (flag == "--pageable") {
             options.memory = mini_infer::HostMemory::Pageable;
         } else if (flag == "--csv") {
@@ -59,6 +66,26 @@ struct Sample {
     double compute_ms = 0;
     double d2h_ms = 0;
     double stream_ms = 0;
+    double prepare_ms = 0;
+    double submit_h2d_ms = 0;
+    double submit_compute_ms = 0;
+    double submit_d2h_ms = 0;
+    double sync_ms = 0;
+    double result_ms = 0;
+};
+
+// 两组统计共用同一批请求，但只有同一时钟内的连续区间可以相加。
+struct Metric {
+    const char* name;
+    double Sample::*field;
+};
+constexpr Metric host_stages[] = {
+    {"prepare_ms", &Sample::prepare_ms},
+    {"submit_h2d_ms", &Sample::submit_h2d_ms},
+    {"submit_compute_ms", &Sample::submit_compute_ms},
+    {"submit_d2h_ms", &Sample::submit_d2h_ms},
+    {"sync_ms", &Sample::sync_ms},
+    {"result_ms", &Sample::result_ms},
 };
 
 void print_stats(std::ostream& out, const std::vector<Sample>& samples,
@@ -78,17 +105,21 @@ void print_stats(std::ostream& out, const std::vector<Sample>& samples,
         << " p95=" << percentile(0.95) << " p99=" << percentile(0.99) << '\n';
 }
 
-void write_csv(const std::vector<Sample>& samples, bool events) {
+void write_csv(const std::vector<Sample>& samples, const Options& options) {
     std::cout << "iteration,host_ms";
-    if (events) std::cout << ",h2d_ms,compute_ms,d2h_ms,stream_ms";
+    if (options.events) std::cout << ",h2d_ms,compute_ms,d2h_ms,stream_ms";
+    if (options.stages)
+        for (auto metric : host_stages) std::cout << ',' << metric.name;
     std::cout << '\n' << std::fixed << std::setprecision(9);
     for (std::size_t i = 0; i < samples.size(); ++i) {
         const auto& sample = samples[i];
         std::cout << i + 1 << ',' << sample.host_ms;
-        if (events) {
+        if (options.events) {
             std::cout << ',' << sample.h2d_ms << ',' << sample.compute_ms
                       << ',' << sample.d2h_ms << ',' << sample.stream_ms;
         }
+        if (options.stages)
+            for (auto metric : host_stages) std::cout << ',' << sample.*metric.field;
         std::cout << '\n';
     }
     std::cout.flush();
@@ -100,6 +131,7 @@ void run(const char* engine_path, const char* input_path, const Options& options
     const auto input = mini_infer::read_input_tensor(input_path, backend.input_desc());
     std::optional<mini_infer::InferenceEvents> events;
     if (options.events) events.emplace();
+    if (options.stages) events->host.emplace();
     std::vector<Sample> samples(options.iterations);
 
     auto infer = [&] {
@@ -122,16 +154,38 @@ void run(const char* engine_path, const char* input_path, const Options& options
             sample.compute_ms = events->after_compute.elapsed_ms_since(events->after_h2d);
             sample.d2h_ms = events->after_d2h.elapsed_ms_since(events->after_compute);
             sample.stream_ms = events->after_d2h.elapsed_ms_since(events->start);
+            if (events->host) {
+                const auto& h = *events->host;
+                sample.prepare_ms = Milliseconds(h.prepared - start).count();
+                sample.submit_h2d_ms = Milliseconds(h.h2d_submitted - h.prepared).count();
+                sample.submit_compute_ms = Milliseconds(h.compute_submitted - h.h2d_submitted).count();
+                sample.submit_d2h_ms = Milliseconds(h.d2h_submitted - h.compute_submitted).count();
+                sample.sync_ms = Milliseconds(h.synchronized - h.d2h_submitted).count();
+                sample.result_ms = Milliseconds(end - h.synchronized).count();
+            }
         }
     }
     const auto wall_end = Clock::now();
     const double seconds = std::chrono::duration<double>(wall_end - wall_start).count();
     if (seconds <= 0) throw std::runtime_error("Invalid benchmark duration");
 
+    // 可选的 FP32 数值检查单独执行一次，不将校验或文件读取计入吞吐量。
+    if (options.reference) {
+        const auto actual = infer();
+        const auto expected = mini_infer::read_tensor(*options.reference, actual.shape);
+        for (std::size_t i = 0; i < actual.data.size(); ++i) {
+            const double x = actual.data[i], ref = expected.data[i];
+            if (!std::isfinite(x) || !std::isfinite(ref) || std::abs(x - ref) > 1e-5 + 1e-4 * std::abs(ref))
+                throw std::runtime_error("FP32 reference mismatch at index " + std::to_string(i));
+        }
+        std::cerr << "FP32 reference PASS\n";
+    }
+
     // 统计、格式化和磁盘写入都在计时结束后进行。
     auto& out = options.csv ? std::cerr : std::cout;
     out << std::fixed << std::setprecision(9)
-        << "mode=" << (events ? "events" : "baseline") << " warmup=" << options.warmup
+        << "mode=" << (options.stages ? "stages" : events ? "events" : "baseline")
+        << " warmup=" << options.warmup
         << " iterations=" << samples.size() << " wall_s=" << seconds
         << " requests_per_s=" << samples.size() / seconds
         << " host_memory=" << (options.memory == mini_infer::HostMemory::Pinned ? "pinned" : "pageable") << '\n';
@@ -146,14 +200,16 @@ void run(const char* engine_path, const char* input_path, const Options& options
         print_stats(out, samples, "d2h_ms", &Sample::d2h_ms);
         print_stats(out, samples, "stream_ms", &Sample::stream_ms);
     }
-    if (options.csv) write_csv(samples, options.events);
+    if (options.stages)
+        for (auto metric : host_stages) print_stats(out, samples, metric.name, metric.field);
+    if (options.csv) write_csv(samples, options);
 }
 } // namespace
 
 int main(int argc, char** argv) {
     if (argc < 3) {
         std::cerr << "Usage: mini_infer_bench ENGINE INPUT [--warmup N] [--iterations N]"
-                     " [--events] [--csv] [--pageable]\n";
+                     " [--events | --stages] [--csv] [--pageable] [--reference FP32_BIN]\n";
         return 2;
     }
     try {

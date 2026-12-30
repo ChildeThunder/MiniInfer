@@ -28,14 +28,14 @@ private:
     std::shared_ptr<const float> data_;
 };
 
-// Last successful checkout. Counts include the initial slot and both I/O addresses as one binding.
+// 最近一次成功借槽时的记录。初始槽计入分配次数，输入和输出地址一起更新算一次绑定。
 struct IoBufferInfo {
     std::size_t input_capacity_bytes, output_capacity_bytes;
     std::size_t input_bytes, output_bytes;
     std::size_t slot_allocations, binding_count;
 };
 
-// Synchronous, single-threaded. Keep calls and all view use on the same thread.
+// 同步后端按单线程使用。对同一实例的调用和对应视图的使用都应放在同一线程。
 class TensorRTBackend final : public IBackend {
 public:
     explicit TensorRTBackend(const std::string& engine_path, HostMemory memory = HostMemory::Pinned);

@@ -1,6 +1,8 @@
 #pragma once
 #include <cuda_runtime_api.h>
+#include <chrono>
 #include <cstdio>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <cstddef>
@@ -53,6 +55,13 @@ struct InferenceEvents {
     CudaEvent after_h2d;
     CudaEvent after_compute;
     CudaEvent after_d2h;
+
+    // 按需采样主机时间。提交返回不代表 GPU 已完成，不能与 CUDA Event 时间相加。
+    struct HostTimeline {
+        using Clock = std::chrono::steady_clock;
+        Clock::time_point prepared, h2d_submitted, compute_submitted, d2h_submitted, synchronized;
+    };
+    std::optional<HostTimeline> host;
 };
 
 class DeviceBuffer {

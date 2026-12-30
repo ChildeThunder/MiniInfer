@@ -142,6 +142,7 @@ void TrtUnit::initialize() {
 }
 
 std::shared_ptr<detail::BufferSlot> TrtUnit::acquire() {
+    // 输入形状决定实际用量，缓冲池决定放在哪个槽。只有设备地址变化时才需要重新告诉 TensorRT。
     auto [slot, changed] = pool.acquire(input_bytes, output_bytes);
     if (changed) {
         if (!context->setTensorAddress(in.name.c_str(), slot->device_input.data()) ||
@@ -172,6 +173,7 @@ void TrtUnit::prepare(const Shape& shape) {
     check_linear_strides(context->getTensorStrides(in.name.c_str()), shape);
     check_linear_strides(context->getTensorStrides(out.name.c_str()), result);
 
+    // 例如容量能放 16 张，本次只推理 2 张，传输长度仍然按 2 张的实际形状计算。
     input_bytes = tensor_bytes(shape);
     output_bytes = tensor_bytes(result);
     active_output = std::move(result);
@@ -191,18 +193,23 @@ void TrtUnit::stage_input(const Tensor& input) {
     if (input.shape != active_input) prepare(input.shape);
     // 形状相同也要重新借槽。上一次的视图可能仍然有效。
     active_slot = acquire();
+    // 异步路径中的第二次 CPU 复制：从请求副本写入本单元的锁页主机内存。下一步 upload 才开始 H2D。
     std::copy(input.data.begin(), input.data.end(), active_slot->host_input.data());
 }
 
+// 向当前流提交主机到显存的传输。异步路径使用锁页内存，另一个流的计算有机会与本次传输重叠。
 void TrtUnit::upload() {
     check_cuda(cudaMemcpyAsync(active_slot->device_input.data(), active_slot->host_input.data(),
                                input_bytes, cudaMemcpyHostToDevice, stream.get()), "H2D");
 }
 
 void TrtUnit::compute() {
+    // CPU 在这里请 TensorRT 把推理工作排到指定流。返回 true 表示提交成功，读取输出还要等流完成。
+    // 同一流里的推理依赖本请求的 H2D。另一条流的 H2D 不需要占用执行计算内核的 SM。
     check_trt(context->enqueueV3(stream.get()), "enqueueV3");
 }
 
+// 把 D2H 排在本流推理之后。CPU 可以提前提交这条命令，实际回传必须等本流输出就绪。
 void TrtUnit::download() {
     check_cuda(cudaMemcpyAsync(active_slot->host_output.data(), active_slot->device_output.data(),
                                output_bytes, cudaMemcpyDeviceToHost, stream.get()), "D2H");
@@ -213,23 +220,33 @@ void TrtUnit::fail_submission() noexcept {
     cleanup_cuda(cudaStreamSynchronize(stream.get()), "synchronize after inference failure");
 }
 
+// 单请求路径。一次把本请求的三步都提交完，中间不会回到队列找 B。
+// 同一调度线程连续调用时，先提交完 A 的三步再提交 B。两个工作线程分别调用时，双方的提交可以交错。
 void TrtUnit::enqueue(const Tensor& input, InferenceEvents* events) {
     stage_input(input);
+    using Clock = InferenceEvents::HostTimeline::Clock;
+    auto* host = events && events->host ? &*events->host : nullptr;
+    if (host) host->prepared = Clock::now();
     auto s = stream.get();
     try {
         if (events) events->start.record(s);
         upload();
         if (events) events->after_h2d.record(s);
+        if (host) host->h2d_submitted = Clock::now();
         compute();
         if (events) events->after_compute.record(s);
+        if (host) host->compute_submitted = Clock::now();
         download();
         if (events) events->after_d2h.record(s);
+        if (host) host->d2h_submitted = Clock::now();
     } catch (...) {
         fail_submission();
         throw;
     }
 }
 
+// 成对路径（顺序 3）。先排两次 H2D，让 B 的输入传输不必排在 A 的回传命令后面。
+// 下面六行表示调度线程的调用顺序。两次上传可依次执行，B 上传时 A 已有机会开始计算。
 void TrtUnit::enqueue_pair(TrtUnit& a, const Tensor& x, TrtUnit& b, const Tensor& y) {
     // 先准备两份独立的锁页输入，避免在两个 H2D 之间扩容或复制大块 CPU 数据。
     a.stage_input(x);
@@ -251,6 +268,7 @@ void TrtUnit::enqueue_pair(TrtUnit& a, const Tensor& x, TrtUnit& b, const Tensor
 
 std::shared_ptr<BufferSlot> TrtUnit::finish_slot() {
     if (!active_slot || !usable) throw std::logic_error("No valid pending inference");
+    // 收尾时只同步当前单元的流。成功后 D2H 已完成，调用者才能读取主机输出。
     auto status = cudaStreamSynchronize(stream.get());
     if (status != cudaSuccess) {
         usable = false;
@@ -259,8 +277,11 @@ std::shared_ptr<BufferSlot> TrtUnit::finish_slot() {
     return std::move(active_slot);
 }
 
-Tensor TrtUnit::finish() {
+Tensor TrtUnit::finish(InferenceEvents* events) {
     auto slot = finish_slot();
+    // finish_slot 已等待该流完成。后续构造独立的 CPU Tensor 计入结果阶段。
+    if (events && events->host)
+        events->host->synchronized = InferenceEvents::HostTimeline::Clock::now();
     const float* first = slot->host_output.data();
     return Tensor{active_output, {first, first + output_bytes / sizeof(float)}};
 }
@@ -270,7 +291,7 @@ struct TensorRTBackend::Impl : detail::TrtUnit {
     using TrtUnit::TrtUnit;
     Tensor infer(const Tensor& input, InferenceEvents* events) {
         enqueue(input, events);
-        return finish();
+        return finish(events);
     }
 };
 

@@ -17,7 +17,7 @@ struct Result { Vec z, p; };
 
 Result run(int m, int k, int n, const Vec& x, const Vec& w, const Vec& bias) {
     CudaStream stream;
-    // Cover a full extra tile of rows plus the final partial row of columns.
+    // 额外保留一整块行空间和末尾未填满的列空间，检查边界外是否被改写。
     const std::size_t count = std::size_t(m) * n;
     const auto padded = count + 16 * (n + 16);
     DeviceBuffer dx(x.size()*sizeof(float)), dw(w.size()*sizeof(float)), db(bias.size()*sizeof(float));
@@ -105,7 +105,7 @@ int main() try {
     invalid_inputs();
     verify(1,3,2,{1,2,3},{1,0,-1,2,1,0},{0.5f,-1});
     verify(1,1,1,{2},{3},{-6});
-    verify(3,1,1000,Vec(3),Vec(1000),Vec(1000)); // uniform across all 63 tiles
+    verify(3,1,1000,Vec(3),Vec(1000),Vec(1000)); // 全部 63 个分块中的输入值相同
     verify(2,1,4,{1,-1},{10000,9999,0,-10000},Vec(4));
     auto values = [](int count, int seed) {
         Vec v(count);
@@ -118,7 +118,7 @@ int main() try {
     };
     test(3,19,1000);
     test(16,16,16);
-    test(17,33,257); // generic operator, independent of TensorRT profile
+    test(17,33,257); // 独立算子可以测试超出 TensorRT 批量配置的尺寸
     test(16,512,1000);
     std::cout << "CUDA classifier correctness and Z/P guard regions PASS\n";
     return 0;

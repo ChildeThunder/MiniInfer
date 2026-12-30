@@ -60,6 +60,22 @@ void run(const char* engine, const Tensor& a, const Tensor& b, HostMemory mode) 
         TensorRTBackend backend(engine, mode);
         ref_a = backend.infer(a);
         ref_b = backend.infer(b);
+        // 两种主机内存都要验证计时不改变结果，复用事件后也不能读到上一轮时间。
+        InferenceEvents events;
+        require(backend.infer_with_events(a, events).data == ref_a.data && !events.host,
+                "Unexpected output or host timing in event-only mode");
+        events.host.emplace();
+        for (const auto* x : {&b, &a}) {
+            using Clock = InferenceEvents::HostTimeline::Clock;
+            const auto start = Clock::now();
+            const auto result = backend.infer_with_events(*x, events);
+            const auto end = Clock::now();
+            const auto& h = *events.host;
+            require(start <= h.prepared && h.prepared <= h.h2d_submitted &&
+                    h.h2d_submitted <= h.compute_submitted && h.compute_submitted <= h.d2h_submitted &&
+                    h.d2h_submitted <= h.synchronized && h.synchronized <= end, "Invalid host timeline");
+            require(result.data == (x == &a ? ref_a.data : ref_b.data), "Stage timing changed result");
+        }
         if (pinned) demonstrate_overwrite(ref_a, ref_b);
         {
             auto first = backend.infer_view(a);

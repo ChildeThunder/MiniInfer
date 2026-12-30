@@ -1,5 +1,5 @@
-// Linux test only. Park the idle dispatcher once, so both submit() calls complete
-// before it inspects the queue. No timing or test hooks in the actual scheduler.
+// 仅在 Linux 测试中暂时拦住空闲调度线程，让 A 和 B 都完成入队，再放行调度。
+// 这样能稳定触发成对提交。实际运行的调度器没有这种人为等待。
 #include "mini_infer/async_backend.hpp"
 #include "mini_infer/trt_backend.hpp"
 #include <cuda_runtime_api.h>
@@ -26,7 +26,7 @@ struct Probe {
     std::string order;
     std::array<cudaStream_t,4> streams{};
 };
-// One backend per test. The dispatcher alone writes the trace, read after join.
+// 每项测试使用独立后端。只有调度线程写记录，等线程退出后再读取。
 Probe* probe = nullptr;
 }
 
@@ -84,7 +84,7 @@ void run(const std::string& path, const Sample& a, const Sample& b, int fail=0, 
     Probe state;
     state.fail_copy=fail;
     probe=&state;
-    AsyncBackend backend(path, {static_cast<std::size_t>(units),2,5ms});
+    AsyncBackend backend(path, {static_cast<std::size_t>(units),2,5ms,SubmissionMode::EventLoop});
     require(state.idle.get_future().wait_for(5s)==std::future_status::ready, "Dispatcher not idle");
     auto x=a.input, y=b.input;
     auto fa=backend.submit(x);

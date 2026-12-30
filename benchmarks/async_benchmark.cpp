@@ -20,7 +20,7 @@ int main(int argc, char** argv) try {
     std::unique_ptr<AsyncBackend> async;
     if (!units) sync = std::make_unique<TensorRTBackend>(argv[1]);
     else async = std::make_unique<AsyncBackend>(argv[1], AsyncOptions{
-        std::size_t(units), 2, std::chrono::milliseconds(5000)});
+        std::size_t(units), 2, std::chrono::milliseconds(5000), SubmissionMode::EventLoop});  // 保持第 32 课原始基线
     const TensorDesc desc{"input", {-1,3,224,224}, DType::Float32, IOMode::Input, BatchProfile{1,4,16}};
     const auto x = read_input_tensor(argv[2], desc);
     double checksum = 0;

@@ -1,4 +1,4 @@
-// Linker injection for this test executable only. The model and GPU calls still run normally.
+// 仅测试程序在链接时替换指定调用，以模拟通知缺失或注册失败。模型仍在真实 GPU 上运行。
 #include "mini_infer/async_backend.hpp"
 #include <cuda_runtime_api.h>
 #include <atomic>
@@ -29,10 +29,11 @@ int main(int argc, char** argv) try {
     if (argc != 3) throw std::invalid_argument("Usage: test_async_notifications ENGINE INPUT");
     auto input = read_tensor(argv[2], {1,3,224,224});
     Tensor reference;
+    for (auto strategy : {SubmissionMode::EventLoop, SubmissionMode::DirectPlus, SubmissionMode::DispatchedPlus})
     for (auto m : {Mode::send, Mode::skip, Mode::reject}) {
         mode = m;
         submitted = checks = 0;
-        AsyncBackend backend(argv[1], {1,2,5ms});
+        AsyncBackend backend(argv[1], {1,2,5ms,strategy});
         auto f = backend.submit(input);
         if (f.wait_for(5s) != std::future_status::ready || submitted != 1)
             throw std::runtime_error("Missing completion");
